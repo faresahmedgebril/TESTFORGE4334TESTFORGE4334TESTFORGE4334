@@ -7,6 +7,7 @@ package com.mycompany.mavenproject3;
 
 import java.sql.SQLException;
 import java.util.Optional;
+import java.util.Locale;
 
 public class AuthService {
 
@@ -30,7 +31,7 @@ public class AuthService {
         }
 
         String normalizedEmail =
-                email.trim().toLowerCase();
+                email.trim().toLowerCase(Locale.ROOT);
 
         Optional<String> storedHash =
                 userRepository.findPasswordHash(normalizedEmail);

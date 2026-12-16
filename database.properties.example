@@ -1,0 +1,5 @@
+# Copy this file to %USERPROFILE%\\.testforge\\database.properties on Windows.
+# Replace the sample credentials with your own local MySQL/MariaDB credentials.
+db.url=jdbc:mysql://localhost:3306/testforge?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+db.username=root
+db.password=change-this-local-password

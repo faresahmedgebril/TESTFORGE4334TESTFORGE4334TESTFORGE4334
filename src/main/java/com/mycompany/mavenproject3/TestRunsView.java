@@ -1,7 +1,3 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package com.mycompany.mavenproject3;
 
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -23,18 +19,20 @@ import javafx.scene.layout.VBox;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 public class TestRunsView {
 
-    private final Object moduleService;
-    private final Object testRunService;
+    private final ModuleService moduleService;
+    private final TestRunService testRunService;
     private final ObservableList<RunRow> rows = FXCollections.observableArrayList();
     private final TableView<RunRow> table = new TableView<>();
     private TextField searchField;
     private ComboBox<String> statusFilter;
     private Label totalLabel;
 
-    public TestRunsView(Object moduleService, Object testRunService) {
+    public TestRunsView(ModuleService moduleService, TestRunService testRunService) {
         this.moduleService = moduleService;
         this.testRunService = testRunService;
     }
@@ -60,10 +58,10 @@ public class TestRunsView {
         statusFilter = new ComboBox<>();
         statusFilter.getItems().addAll("All Statuses", "PLANNED", "IN_PROGRESS", "COMPLETED", "CANCELLED");
         statusFilter.setValue("All Statuses");
-        statusFilter.setOnAction(e -> applyFilters());
+        statusFilter.setOnAction(event -> applyFilters());
 
         Button refresh = new Button("↻ Refresh");
-        refresh.setOnAction(e -> refresh());
+        refresh.setOnAction(event -> refresh());
         refresh.setStyle("-fx-background-color: white; -fx-text-fill: #17345D; -fx-border-color: #DCE4F0; -fx-background-radius: 9; -fx-border-radius: 9; -fx-padding: 9 16 9 16;");
 
         HBox toolbar = new HBox(10, searchField, statusFilter, refresh);
@@ -74,7 +72,6 @@ public class TestRunsView {
 
         configureTable();
         VBox.setVgrow(table, Priority.ALWAYS);
-
         root.getChildren().addAll(heading, toolbar, totalLabel, table);
         refresh();
         return root;
@@ -97,7 +94,11 @@ public class TestRunsView {
         );
     }
 
-    private TableColumn<RunRow, String> column(String title, java.util.function.Function<RunRow, String> mapper, double width) {
+    private TableColumn<RunRow, String> column(
+            String title,
+            java.util.function.Function<RunRow, String> mapper,
+            double width
+    ) {
         TableColumn<RunRow, String> column = new TableColumn<>(title);
         column.setPrefWidth(width);
         column.setCellValueFactory(data -> new ReadOnlyStringWrapper(mapper.apply(data.getValue())));
@@ -106,41 +107,43 @@ public class TestRunsView {
 
     private void refresh() {
         try {
-            Object result = ServiceAccess.invokeOptional(
-                    testRunService,
-                    new String[]{"getTestRuns", "getAllTestRuns", "findAllTestRuns", "getRuns", "findAll", "getAll"}
-            );
-
-            if (result == ServiceAccess.NOT_FOUND) {
-                result = ServiceAccess.invokeOptional(
-                        moduleService,
-                        new String[]{"getTestRuns", "getAllTestRuns", "getRuns"}
-                );
+            List<Map<String, Object>> records = moduleService.getRows(Route.TEST_RUNS);
+            List<RunRow> loaded = new ArrayList<>(records.size());
+            for (Map<String, Object> record : records) {
+                loaded.add(RunRow.from(record));
             }
-
-            List<RunRow> loaded = new ArrayList<>();
-            for (Object item : ServiceAccess.asList(result)) loaded.add(RunRow.from(item));
             rows.setAll(loaded);
             applyFilters();
-        } catch (SQLException ex) {
-            showMessage("Unable to load test runs: " + ex.getMessage());
+        } catch (SQLException exception) {
+            showMessage("Unable to load test runs: " + exception.getMessage());
         }
     }
 
     private void applyFilters() {
-        if (searchField == null || statusFilter == null) return;
-        String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase();
+        if (searchField == null || statusFilter == null) {
+            return;
+        }
+
+        String query = searchField.getText() == null
+                ? ""
+                : searchField.getText().trim().toLowerCase(Locale.ROOT);
         String selectedStatus = statusFilter.getValue();
 
         ObservableList<RunRow> filtered = FXCollections.observableArrayList();
         for (RunRow row : rows) {
             boolean matchesText = query.isEmpty() || row.searchText().contains(query);
-            boolean matchesStatus = selectedStatus == null || selectedStatus.equals("All Statuses")
+            boolean matchesStatus = selectedStatus == null
+                    || selectedStatus.equals("All Statuses")
                     || row.getStatus().equalsIgnoreCase(selectedStatus);
-            if (matchesText && matchesStatus) filtered.add(row);
+            if (matchesText && matchesStatus) {
+                filtered.add(row);
+            }
         }
+
         table.setItems(filtered);
-        if (totalLabel != null) totalLabel.setText(filtered.size() + " test runs");
+        if (totalLabel != null) {
+            totalLabel.setText(filtered.size() + " test runs");
+        }
     }
 
     private void showMessage(String message) {
@@ -161,7 +164,15 @@ public class TestRunsView {
         private final String status;
         private final String started;
 
-        private RunRow(String code, String name, String project, String environment, String build, String status, String started) {
+        private RunRow(
+                String code,
+                String name,
+                String project,
+                String environment,
+                String build,
+                String status,
+                String started
+        ) {
             this.code = code;
             this.name = name;
             this.project = project;
@@ -171,24 +182,38 @@ public class TestRunsView {
             this.started = started;
         }
 
-        private static RunRow from(Object source) {
+        private static RunRow from(Map<String, Object> source) {
             return new RunRow(
-                    value(source, "runCode", "code", "testRunId", "id"),
-                    value(source, "name", "runName", "title"),
-                    value(source, "projectName", "project", "projectKey"),
-                    value(source, "environment", "testEnvironment"),
-                    value(source, "buildVersion", "build", "version"),
-                    value(source, "runStatus", "status"),
-                    value(source, "startedAt", "plannedAt", "createdAt")
+                    value(source, "Run ID", "runCode", "code", "testRunId", "id"),
+                    value(source, "Run Name", "name", "runName", "title"),
+                    value(source, "Project", "projectName", "project", "projectKey"),
+                    value(source, "Environment", "environment", "testEnvironment"),
+                    value(source, "Build", "buildVersion", "build", "version"),
+                    value(source, "Status", "runStatus", "status"),
+                    value(source, "Started", "startedAt", "plannedAt", "createdAt")
             );
         }
 
-        private static String value(Object source, String... names) {
-            return ServiceAccess.stringValue(ServiceAccess.read(source, names));
+        private static String value(Map<String, Object> source, String... names) {
+            for (String name : names) {
+                for (Map.Entry<String, Object> entry : source.entrySet()) {
+                    if (normalize(entry.getKey()).equals(normalize(name))) {
+                        return entry.getValue() == null ? "" : String.valueOf(entry.getValue());
+                    }
+                }
+            }
+            return "";
+        }
+
+        private static String normalize(String value) {
+            return value == null
+                    ? ""
+                    : value.replaceAll("[^A-Za-z0-9]", "").toLowerCase(Locale.ROOT);
         }
 
         private String searchText() {
-            return (code + " " + name + " " + project + " " + environment + " " + build + " " + status).toLowerCase();
+            return (code + " " + name + " " + project + " " + environment + " " + build + " " + status)
+                    .toLowerCase(Locale.ROOT);
         }
 
         public String getCode() { return code; }

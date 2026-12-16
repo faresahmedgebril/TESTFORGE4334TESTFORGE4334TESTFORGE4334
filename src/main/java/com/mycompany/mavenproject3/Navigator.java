@@ -1,7 +1,3 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package com.mycompany.mavenproject3;
 
 import javafx.beans.property.ReadOnlyObjectProperty;
@@ -11,44 +7,36 @@ import javafx.scene.layout.StackPane;
 
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 public class Navigator {
 
     private final StackPane host;
-
-    private final Map<Route, Supplier<Node>> pages =
-            new EnumMap<>(Route.class);
-
-    private final ReadOnlyObjectWrapper<Route> currentRoute =
-            new ReadOnlyObjectWrapper<>();
+    private final Map<Route, Supplier<Node>> pages = new EnumMap<>(Route.class);
+    private final ReadOnlyObjectWrapper<Route> currentRoute = new ReadOnlyObjectWrapper<>();
 
     public Navigator(StackPane host) {
-        this.host = host;
+        this.host = Objects.requireNonNull(host, "Navigation host is required.");
     }
 
-    public void register(
-            Route route,
-            Supplier<Node> page
-    ) {
-        pages.put(route, page);
+    public void register(Route route, Supplier<Node> pageFactory) {
+        pages.put(Objects.requireNonNull(route), Objects.requireNonNull(pageFactory));
     }
 
     public void navigateTo(Route route) {
-
         Supplier<Node> factory = pages.get(route);
-
         if (factory == null) {
-            throw new IllegalArgumentException(
-                    "Page is not registered: " + route
-            );
+            throw new IllegalArgumentException("Page is not registered: " + route);
         }
 
-        Node page = factory.get();
-
+        Node page = Objects.requireNonNull(factory.get(), "Page factory returned null.");
         host.getChildren().setAll(page);
-
         currentRoute.set(route);
+    }
+
+    public StackPane getHost() {
+        return host;
     }
 
     public Route getCurrentRoute() {

@@ -1,14 +1,10 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package com.mycompany.mavenproject3;
-
-
 
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 
 public class ProjectServiceImpl implements ProjectService {
@@ -19,49 +15,33 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     private final ProjectRepository repository;
-
-    private final DoublyLinkedList<Project> projectList =
-            new DoublyLinkedList<>();
-
-    private final CustomHashTable<Long, Project> projectIndex =
-            new CustomHashTable<>();
-
-    private final CustomStack<UndoAction> undoStack =
-            new CustomStack<>();
+    private final DoublyLinkedList<Project> projectList = new DoublyLinkedList<>();
+    private final CustomHashTable<Long, Project> projectIndex = new CustomHashTable<>();
+    private final CustomStack<UndoAction> undoStack = new CustomStack<>();
 
     public ProjectServiceImpl(ProjectRepository repository) {
-        this.repository = repository;
+        this.repository = Objects.requireNonNull(repository, "Project repository is required.");
     }
 
     private void rebuildCache() throws SQLException {
-
         projectList.clear();
         projectIndex.clear();
 
         for (Project project : repository.findAll()) {
-
             projectList.addLast(project);
-
-            projectIndex.put(
-                    project.getProjectId(),
-                    project
-            );
+            projectIndex.put(project.getProjectId(), project);
         }
     }
 
     @Override
     public List<Project> getAll() throws SQLException {
-
         rebuildCache();
-
         return projectList.toList();
     }
 
     @Override
-    public List<Project> search(String query)
-            throws SQLException {
-
-        if (projectList.size() == 0) {
+    public List<Project> search(String query) throws SQLException {
+        if (projectList.isEmpty()) {
             rebuildCache();
         }
 
@@ -69,60 +49,37 @@ public class ProjectServiceImpl implements ProjectService {
             return projectList.toList();
         }
 
-        String value = query.trim().toLowerCase();
-
+        String value = query.trim().toLowerCase(Locale.ROOT);
         try {
-
             long id = Long.parseLong(value);
-
             Project project = projectIndex.get(id);
-
-            return project == null
-                    ? new ArrayList<>()
-                    : new ArrayList<>(List.of(project));
-
+            return project == null ? new ArrayList<>() : new ArrayList<>(List.of(project));
         } catch (NumberFormatException ignored) {
-            // Continue with partial name search.
+            // Continue with a name/key search.
         }
 
         List<Project> result = new ArrayList<>();
-
         for (Project project : projectList.toList()) {
-
-            if (
-                    project.getName().toLowerCase().contains(value)
-                    || project.getProjectKey().toLowerCase().contains(value)
-            ) {
+            String name = safe(project.getName()).toLowerCase(Locale.ROOT);
+            String key = safe(project.getProjectKey()).toLowerCase(Locale.ROOT);
+            if (name.contains(value) || key.contains(value)) {
                 result.add(project);
             }
         }
-
         return result;
     }
 
     @Override
-    public Project create(
-            String name,
-            String description
-    ) throws SQLException {
-
+    public Project create(String name, String description) throws SQLException {
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Project name is required."
-            );
+            throw new IllegalArgumentException("Project name is required.");
         }
-
         if (!AppSession.isLoggedIn()) {
-            throw new IllegalStateException(
-                    "You must sign in first."
-            );
+            throw new IllegalStateException("You must sign in first.");
         }
 
-        String projectKey = "PRJ-" +
-                UUID.randomUUID()
-                        .toString()
-                        .substring(0, 8)
-                        .toUpperCase();
+        String projectKey = "PRJ-" + UUID.randomUUID()
+                .toString().substring(0, 8).toUpperCase(Locale.ROOT);
 
         Project project = repository.create(
                 projectKey,
@@ -132,52 +89,43 @@ public class ProjectServiceImpl implements ProjectService {
                 AppSession.getCurrentUser().getUserId()
         );
 
-        undoStack.push(() -> {
-            repository.delete(project.getProjectId());
-        });
+        undoStack.push(() -> repository.updateStatus(
+                project.getProjectId(),
+                ProjectStatus.ARCHIVED.name()
+        ));
 
         rebuildCache();
-
         return project;
     }
 
     @Override
-    public void changeStatus(
-            long id,
-            ProjectStatus newStatus
-    ) throws SQLException {
-
+    public void changeStatus(long id, ProjectStatus newStatus) throws SQLException {
+        if (id <= 0) {
+            throw new IllegalArgumentException("Project ID must be positive.");
+        }
         if (newStatus == null) {
-            throw new IllegalArgumentException(
-                    "Status is required."
-            );
+            throw new IllegalArgumentException("Status is required.");
         }
 
         Project oldProject = repository.findById(id)
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Project not found."
-                        )
-                );
-
+                .orElseThrow(() -> new IllegalArgumentException("Project not found."));
         ProjectStatus oldStatus = oldProject.getStatus();
 
+        if (oldStatus == newStatus) {
+            return;
+        }
+
         repository.updateStatus(id, newStatus.name());
-
-        undoStack.push(() -> {
-            repository.updateStatus(id, oldStatus.name());
-        });
-
+        undoStack.push(() -> repository.updateStatus(id, oldStatus.name()));
         rebuildCache();
     }
 
     @Override
     public List<Project> sortByDefects() throws SQLException {
-
         MaxHeap<Project> heap = new MaxHeap<>(
-                (a, b) -> Integer.compare(
-                        a.getOpenDefectCount(),
-                        b.getOpenDefectCount()
+                (first, second) -> Integer.compare(
+                        first.getOpenDefectCount(),
+                        second.getOpenDefectCount()
                 )
         );
 
@@ -186,27 +134,25 @@ public class ProjectServiceImpl implements ProjectService {
         }
 
         List<Project> result = new ArrayList<>();
-
         while (!heap.isEmpty()) {
             result.add(heap.poll());
         }
-
         return result;
     }
 
     @Override
     public boolean undo() throws SQLException {
-
         UndoAction action = undoStack.pop();
-
         if (action == null) {
             return false;
         }
 
         action.execute();
-
         rebuildCache();
-
         return true;
+    }
+
+    private String safe(String value) {
+        return value == null ? "" : value;
     }
 }

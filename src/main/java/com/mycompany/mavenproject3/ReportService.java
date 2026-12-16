@@ -1,40 +1,31 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package com.mycompany.mavenproject3;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 public class ReportService {
 
-    private final Object reportRepository;
+    private final ReportRepository repository;
 
-    public ReportService(Object reportRepository) {
-        if (reportRepository == null) throw new IllegalArgumentException("Report repository cannot be null.");
-        this.reportRepository = reportRepository;
+    public ReportService(ReportRepository repository) {
+        this.repository = Objects.requireNonNull(repository, "Report repository is required.");
     }
 
     public List<Map<String, Object>> getProjectExecutionSummary() throws SQLException {
-        return loadRows(
-                new String[]{"getProjectExecutionSummary", "findProjectExecutionSummary", "getExecutionSummary", "getProjectSummaries", "getProjectReports"}
-        );
+        return repository.getProjectExecutionSummary();
     }
 
     public List<Map<String, Object>> getOpenDefectsBySeverity() throws SQLException {
-        return loadRows(
-                new String[]{"getOpenDefectsBySeverity", "findOpenDefectsBySeverity", "getDefectsBySeverity", "getSeveritySummary"}
-        );
+        return repository.getOpenDefectsBySeverity();
     }
 
     public List<Map<String, Object>> getRecentRuns() throws SQLException {
-        return loadRows(
-                new String[]{"getRecentRuns", "findRecentRuns", "getTestRuns", "getLatestTestRuns"}
-        );
+        return repository.getRecentRuns();
     }
 
     public Map<String, Object> getOverview() throws SQLException {
@@ -53,6 +44,7 @@ public class ReportService {
             notRun += number(row, "notRun", "not_run", "notRunCount");
         }
 
+        long executed = passed + failed + blocked;
         Map<String, Object> overview = new LinkedHashMap<>();
         overview.put("projects", rows.size());
         overview.put("totalCases", totalCases);
@@ -60,8 +52,7 @@ public class ReportService {
         overview.put("failed", failed);
         overview.put("blocked", blocked);
         overview.put("notRun", notRun);
-        long executed = passed + failed + blocked;
-        overview.put("passRate", executed == 0 ? 0.0 : (passed * 100.0 / executed));
+        overview.put("passRate", executed == 0 ? 0.0 : passed * 100.0 / executed);
         return overview;
     }
 
@@ -74,39 +65,29 @@ public class ReportService {
     }
 
     public List<Map<String, Object>> searchReports(String query) throws SQLException {
-        String value = query == null ? "" : query.trim().toLowerCase();
+        String value = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         List<Map<String, Object>> filtered = new ArrayList<>();
         for (Map<String, Object> row : getProjectExecutionSummary()) {
-            if (value.isEmpty() || row.toString().toLowerCase().contains(value)) filtered.add(row);
+            if (value.isEmpty() || row.toString().toLowerCase(Locale.ROOT).contains(value)) {
+                filtered.add(row);
+            }
         }
         return filtered;
     }
 
-    private List<Map<String, Object>> loadRows(String[] methodNames) throws SQLException {
-        Object result = ServiceAccess.invokeOptional(reportRepository, methodNames);
-        if (result == ServiceAccess.NOT_FOUND) return List.of();
-
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (Object item : ServiceAccess.asList(result)) {
-            rows.add(ServiceAccess.toMap(item));
-        }
-        return rows;
-    }
-
     private long number(Map<String, Object> row, String... keys) {
-        for (String key : keys) {
-            Object value = findValue(row, key);
-            if (value != null) return ServiceAccess.longValue(value);
+        for (Map.Entry<String, Object> entry : row.entrySet()) {
+            String normalized = normalize(entry.getKey());
+            for (String key : keys) {
+                if (normalized.equals(normalize(key)) && entry.getValue() instanceof Number number) {
+                    return number.longValue();
+                }
+            }
         }
         return 0L;
     }
 
-    private Object findValue(Map<String, Object> row, String key) {
-        String normalized = ServiceAccess.normalize(key);
-        for (Map.Entry<String, Object> entry : row.entrySet()) {
-            if (ServiceAccess.normalize(entry.getKey()).equals(normalized)) return entry.getValue();
-        }
-        return null;
+    private String normalize(String value) {
+        return value == null ? "" : value.replaceAll("[^A-Za-z0-9]", "").toLowerCase(Locale.ROOT);
     }
 }
-

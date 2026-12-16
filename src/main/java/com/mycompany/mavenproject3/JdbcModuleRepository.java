@@ -144,8 +144,10 @@ public class JdbcModuleRepository implements ModuleRepository {
                     tr.name AS `Run Name`,
                     p.name AS `Project`,
                     tr.environment AS `Environment`,
+                    tr.build_version AS `Build`,
                     u.full_name AS `Executed By`,
                     tr.run_status AS `Status`,
+                    tr.started_at AS `Started`,
 
                     COUNT(rc.run_case_id) AS `Total Cases`,
 
@@ -175,8 +177,10 @@ public class JdbcModuleRepository implements ModuleRepository {
                     tr.name,
                     p.name,
                     tr.environment,
+                    tr.build_version,
                     u.full_name,
-                    tr.run_status
+                    tr.run_status,
+                    tr.started_at
 
                 ORDER BY tr.created_at DESC
                 """;

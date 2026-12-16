@@ -27,6 +27,7 @@ import java.util.List;
 public class UnifiedDashboardView {
 
     private final ProjectController projectController;
+    private final DashboardService dashboardService;
     private final Navigator navigator;
 
     private final VBox page = new VBox(20);
@@ -39,8 +40,13 @@ public class UnifiedDashboardView {
     private ComboBox<String> sortBox;
     private Label resultCount;
 
-    public UnifiedDashboardView(ProjectController projectController, Navigator navigator) {
+    public UnifiedDashboardView(
+            ProjectController projectController,
+            DashboardService dashboardService,
+            Navigator navigator
+    ) {
         this.projectController = projectController;
+        this.dashboardService = dashboardService;
         this.navigator = navigator;
     }
 
@@ -238,7 +244,8 @@ public class UnifiedDashboardView {
 
         try {
             List<Project> allProjects = projectController.getProjects("");
-            updateStatistics(allProjects);
+            DashboardSummary summary = dashboardService.getSummary();
+            updateStatistics(allProjects, summary);
 
             String query = searchField.getText() == null ? "" : searchField.getText().trim();
             List<Project> filtered = new ArrayList<>(projectController.getProjects(query));
@@ -256,18 +263,20 @@ public class UnifiedDashboardView {
         }
     }
 
-    private void updateStatistics(List<Project> projects) {
-        long total = projects.size();
-        long active = projects.stream().filter(p -> p.getStatus() == ProjectStatus.ACTIVE).count();
-        long inProgress = projects.stream().filter(p -> p.getStatus() == ProjectStatus.IN_PROGRESS).count();
-        long completed = projects.stream().filter(p -> p.getStatus() == ProjectStatus.COMPLETED).count();
+    private void updateStatistics(List<Project> projects, DashboardSummary summary) {
+        long totalProjects = projects.size();
+        long activeProjects = projects.stream()
+                .filter(project -> project.getStatus() == ProjectStatus.ACTIVE)
+                .count();
         long testCases = projects.stream().mapToLong(Project::getTestCaseCount).sum();
         long openDefects = projects.stream().mapToLong(Project::getOpenDefectCount).sum();
+        String passRate = String.format(java.util.Locale.ROOT, "%.1f%%", summary.passRate());
 
         statisticsPane.getChildren().setAll(
-                statisticCard("📁", String.valueOf(total), "Total Projects", "#1265E9", "#EAF1FF"),
-                statisticCard("✓", String.valueOf(active), "Active Projects", "#07865D", "#E8F8F1"),
+                statisticCard("📁", String.valueOf(totalProjects), "Total Projects", "#1265E9", "#EAF1FF"),
+                statisticCard("✓", String.valueOf(activeProjects), "Active Projects", "#07865D", "#E8F8F1"),
                 statisticCard("🧪", String.valueOf(testCases), "Test Cases", "#7845C5", "#F0EAFF"),
+                statisticCard("📈", passRate, "Execution Pass Rate", "#1265E9", "#EAF1FF"),
                 statisticCard("🐞", String.valueOf(openDefects), "Open Defects", "#C0392B", "#FFF0EF")
         );
     }

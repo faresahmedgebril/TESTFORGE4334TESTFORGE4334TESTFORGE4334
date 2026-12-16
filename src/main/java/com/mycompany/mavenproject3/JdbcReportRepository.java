@@ -1,167 +1,97 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package com.mycompany.mavenproject3;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-
-import com.mycompany.mavenproject3.ReportRepository.ReportData;
-import java.sql.*;
-import java.time.LocalDate;
-import java.util.*;
-
-public class JdbcReportRepository extends ReportRepository {
-
-    private final JdbcDashboardRepository dashboard =
-            new JdbcDashboardRepository();
+public class JdbcReportRepository implements ReportRepository {
 
     @Override
-    public ReportData getReport() throws SQLException {
-
-        DashboardSummary summary =
-                dashboard.getSummary();
-
-        double coverage = getRequirementCoverage();
-
-        Map<String, Long> defects = getDefectsBySeverity();
-
-        List<TrendPoint> trends = getTrends();
-
-        return new ReportData(
-                summary,
-                coverage,
-                defects,
-                trends
-        );
+    public List<Map<String, Object>> getProjectExecutionSummary() throws SQLException {
+        String sql = """
+                SELECT
+                    p.project_id,
+                    p.name AS projectName,
+                    p.project_key AS projectKey,
+                    COUNT(rc.run_case_id) AS totalRunCases,
+                    COALESCE(SUM(CASE WHEN rc.result IN ('PASS','FAIL','BLOCKED') THEN 1 ELSE 0 END), 0) AS totalExecuted,
+                    COALESCE(SUM(CASE WHEN rc.result = 'PASS' THEN 1 ELSE 0 END), 0) AS passed,
+                    COALESCE(SUM(CASE WHEN rc.result = 'FAIL' THEN 1 ELSE 0 END), 0) AS failed,
+                    COALESCE(SUM(CASE WHEN rc.result = 'BLOCKED' THEN 1 ELSE 0 END), 0) AS blocked,
+                    COALESCE(SUM(CASE WHEN rc.result = 'NOT_RUN' THEN 1 ELSE 0 END), 0) AS notRun,
+                    CASE
+                        WHEN SUM(CASE WHEN rc.result IN ('PASS','FAIL','BLOCKED') THEN 1 ELSE 0 END) = 0 THEN 0
+                        ELSE SUM(CASE WHEN rc.result = 'PASS' THEN 1 ELSE 0 END) * 100.0
+                             / SUM(CASE WHEN rc.result IN ('PASS','FAIL','BLOCKED') THEN 1 ELSE 0 END)
+                    END AS passRate
+                FROM projects p
+                LEFT JOIN test_runs tr ON tr.project_id = p.project_id
+                LEFT JOIN test_run_cases rc ON rc.test_run_id = tr.test_run_id
+                GROUP BY p.project_id, p.name, p.project_key
+                ORDER BY p.name
+                """;
+        return query(sql);
     }
 
-    private double getRequirementCoverage()
-            throws SQLException {
-
+    @Override
+    public List<Map<String, Object>> getOpenDefectsBySeverity() throws SQLException {
         String sql = """
-            SELECT
-                COUNT(DISTINCT r.requirement_id) AS total,
-                COUNT(DISTINCT rtc.requirement_id) AS covered
-
-            FROM requirements r
-
-            LEFT JOIN requirement_test_cases rtc
-              ON rtc.requirement_id = r.requirement_id
-            """;
-
-        try (
-                Connection con = DatabaseConnection.getConnection();
-                PreparedStatement ps = con.prepareStatement(sql);
-                ResultSet rs = ps.executeQuery()
-        ) {
-
-            if (rs.next()) {
-
-                long total = rs.getLong("total");
-                long covered = rs.getLong("covered");
-
-                return total == 0
-                        ? 0
-                        : covered * 100.0 / total;
-            }
-        }
-
-        return 0;
+                SELECT
+                    p.name AS projectName,
+                    d.severity,
+                    COUNT(*) AS openCount
+                FROM defects d
+                JOIN projects p ON p.project_id = d.project_id
+                WHERE d.defect_status NOT IN ('CLOSED','REJECTED')
+                GROUP BY p.project_id, p.name, d.severity
+                ORDER BY p.name,
+                    FIELD(d.severity, 'CRITICAL','HIGH','MEDIUM','LOW')
+                """;
+        return query(sql);
     }
 
-    private Map<String, Long> getDefectsBySeverity()
-            throws SQLException {
-
-        Map<String, Long> result = new LinkedHashMap<>();
-
+    @Override
+    public List<Map<String, Object>> getRecentRuns() throws SQLException {
         String sql = """
-            SELECT
-                severity,
-                COUNT(*) AS total
-
-            FROM defects
-
-            WHERE defect_status NOT IN (
-                'CLOSED',
-                'REJECTED'
-            )
-
-            GROUP BY severity
-            ORDER BY FIELD(
-                severity,
-                'CRITICAL',
-                'HIGH',
-                'MEDIUM',
-                'LOW'
-            )
-            """;
-
-        try (
-                Connection con = DatabaseConnection.getConnection();
-                PreparedStatement ps = con.prepareStatement(sql);
-                ResultSet rs = ps.executeQuery()
-        ) {
-
-            while (rs.next()) {
-
-                result.put(
-                        rs.getString("severity"),
-                        rs.getLong("total")
-                );
-            }
-        }
-
-        return result;
+                SELECT
+                    tr.run_code AS runCode,
+                    tr.name AS name,
+                    p.name AS projectName,
+                    tr.environment AS environment,
+                    tr.build_version AS buildVersion,
+                    tr.run_status AS status,
+                    tr.started_at AS startedAt,
+                    tr.created_at AS createdAt
+                FROM test_runs tr
+                JOIN projects p ON p.project_id = tr.project_id
+                ORDER BY tr.created_at DESC
+                LIMIT 20
+                """;
+        return query(sql);
     }
 
-    private List<TrendPoint> getTrends()
-            throws SQLException {
+    private List<Map<String, Object>> query(String sql) throws SQLException {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet result = statement.executeQuery()) {
+            ResultSetMetaData metadata = result.getMetaData();
+            int count = metadata.getColumnCount();
 
-        List<TrendPoint> result = new ArrayList<>();
-
-        String sql = """
-            SELECT
-                DATE(rc.executed_at) AS execution_date,
-
-                SUM(rc.result = 'PASS') AS passed,
-
-                SUM(rc.result = 'FAIL') AS failed
-
-            FROM test_run_cases rc
-
-            WHERE rc.executed_at >= DATE_SUB(
-                CURRENT_DATE,
-                INTERVAL 30 DAY
-            )
-
-            AND rc.result IN ('PASS','FAIL')
-
-            GROUP BY DATE(rc.executed_at)
-
-            ORDER BY execution_date
-            """;
-
-        try (
-                Connection con = DatabaseConnection.getConnection();
-                PreparedStatement ps = con.prepareStatement(sql);
-                ResultSet rs = ps.executeQuery()
-        ) {
-
-            while (rs.next()) {
-
-                result.add(new TrendPoint(
-                        rs.getDate("execution_date").toLocalDate(),
-                        rs.getLong("passed"),
-                        rs.getLong("failed")
-                ));
+            while (result.next()) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                for (int index = 1; index <= count; index++) {
+                    row.put(metadata.getColumnLabel(index), result.getObject(index));
+                }
+                rows.add(row);
             }
         }
-
-        return result;
+        return rows;
     }
 }
