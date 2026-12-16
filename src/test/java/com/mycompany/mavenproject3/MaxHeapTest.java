@@ -10,7 +10,7 @@ class MaxHeapTest {
 
     @Test
     void returnsValuesInDescendingPriorityOrder() {
-        MaxHeap<Integer> heap = new MaxHeap<>(Comparator.naturalOrder());
+        MaxHeap<Integer> heap = new MaxHeap<Integer>(Comparator.<Integer>naturalOrder());
         heap.offer(3);
         heap.offer(9);
         heap.offer(1);
