@@ -41,7 +41,7 @@ class MaxHeapTest {
     @Test
     void rejectsNullComparatorAndNullItems() {
         assertThrows(IllegalArgumentException.class, () -> new MaxHeap<Integer>(null));
-        MaxHeap<Integer> heap = new MaxHeap<>(Comparator.naturalOrder());
+        MaxHeap<Integer> heap = new MaxHeap<Integer>(Comparator.<Integer>naturalOrder());
         assertThrows(IllegalArgumentException.class, () -> heap.offer(null));
     }
 }
