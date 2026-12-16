@@ -24,13 +24,23 @@ public class Navigator {
             new ReadOnlyObjectWrapper<>();
 
     public Navigator(StackPane host) {
+        if (host == null) {
+            throw new IllegalArgumentException("Navigation host cannot be null.");
+        }
         this.host = host;
+    }
+
+    StackPane getHost() {
+        return host;
     }
 
     public void register(
             Route route,
             Supplier<Node> page
     ) {
+        if (route == null || page == null) {
+            throw new IllegalArgumentException("Route and page factory cannot be null.");
+        }
         pages.put(route, page);
     }
 
@@ -45,6 +55,12 @@ public class Navigator {
         }
 
         Node page = factory.get();
+
+        if (page == null) {
+            throw new IllegalStateException(
+                    "Page factory returned null for route: " + route
+            );
+        }
 
         host.getChildren().setAll(page);
 
