@@ -6,14 +6,12 @@ package com.mycompany.mavenproject3;
 
 import javafx.scene.layout.StackPane;
 
-/**
- *
- * @author HP
- */
 class NavigatorHost {
 
     static StackPane getHost(Navigator navigator) {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+        if (navigator == null) {
+            throw new IllegalArgumentException("Navigator cannot be null.");
+        }
+        return navigator.getHost();
     }
-    
 }
